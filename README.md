@@ -12,6 +12,7 @@ This suite of scripts allows you to install, update, and manage a [Tailscale](ht
 *   `tailscale_enable.sh`: Initializes and brings up the Tailscale daemon in the background. Enables start on boot. Requires registering on first run.
 *   `tailscale_start.sh`: Starts the Tailscale daemon (auto-detecting TUN support) and connects to your Tailnet for the current session only. Used by the other scripts and at boot.
 *   `tailscale_disable.sh`: Safely halts the Tailscale daemon and terminates the connection. Disables start on boot.
+*   **Update on startup:** `tailscale_enable.sh` asks whether to check for updates each time the MiSTer starts. Updates install in the background after Tailscale connects, and the connection drops briefly while one is applied. If a download fails, the installed version is kept. The choice is saved as `update_on_boot=true` or `false` in `/media/fat/Scripts/tailscale_update.ini`; edit that file or run `tailscale_enable.sh` again to change it. The result of the last check is in `/tmp/tailscale_update.log`.
 
 > **⚠️ Important Note on TUN Support**
 > The previous stable MiSTer kernel (`5.15.1-MiSTer`) lacks native TUN routing support, meaning Tailscale will default to operating in user-space mode, which dramatically limits its functionality. However, TUN support is now enabled by default in `6.18.38-MiSTer` and newer so Tailscale works well with full native routing.
@@ -28,6 +29,7 @@ These scripts mirror the Tailscale ones for [NetBird](https://netbird.io/), an o
 *   `netbird_enable.sh`: Installs NetBird if needed, starts the daemon in the background and connects. Enables start on boot. Requires registering on first run.
 *   `netbird_start.sh`: Starts the NetBird daemon (auto-detecting TUN support, falling back to userspace netstack mode) and connects to your network for the current session only. Used by the other scripts and at boot.
 *   `netbird_disable.sh`: Disconnects and stops the NetBird daemon. Disables start on boot.
+*   **Update on startup:** `netbird_enable.sh` asks whether to check for updates each time the MiSTer starts. Updates install in the background after NetBird connects, and the connection drops briefly while one is applied. If a download fails, the installed version is kept. The choice is saved as `update_on_boot=true` or `false` in `/media/fat/Scripts/netbird_update.ini`; edit that file or run `netbird_enable.sh` again to change it. The result of the last check is in `/tmp/netbird_update.log`.
 
 NetBird's binaries and state are kept in `/media/fat/linux/netbird/`. NetBird DNS management is turned off (`--disable-dns`) so it doesn't overwrite the MiSTer's `/etc/resolv.conf`.
 

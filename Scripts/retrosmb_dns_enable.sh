@@ -356,6 +356,11 @@ fi
 # Enable on Boot
 # ==========================================
 echo "Updating boot configuration..."
+if [ ! -e "$STARTUP_FILE" ]; then
+    # Start from MiSTer's own template if it's there
+    cp /media/fat/linux/_user-startup.sh "$STARTUP_FILE" 2>/dev/null || printf '#!/bin/sh\n\n' > "$STARTUP_FILE"
+    chmod +x "$STARTUP_FILE"
+fi
 if [ -f "$STARTUP_FILE" ]; then
     # Clean out any old DNS helper lines (including commented-out copies)
     sed -i -e '/# RetroSMB DNS Helper Autostart/d' -e "\|${HELPER_SCRIPT}|d" "$STARTUP_FILE"
