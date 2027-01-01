@@ -92,7 +92,14 @@ log "Network connected. Proceeding..."
 # ==========================================
 log "Checking for local resolution of $LOCAL_DOMAIN..."
 
-LOCAL_IP=$(ping -c 1 -W 2 "$LOCAL_DOMAIN" 2>/dev/null | awk -F'[()]' '/PING/{print $2}')
+# At boot the default route can appear before DNS answers, so retry before giving up
+LOOKUP_ATTEMPTS=5
+for ((i = 1; i <= LOOKUP_ATTEMPTS; i++)); do
+    LOCAL_IP=$(ping -c 1 -W 2 "$LOCAL_DOMAIN" 2>/dev/null | awk -F'[()]' '/PING/{print $2}')
+    [ -n "$LOCAL_IP" ] && break
+    log "Lookup $i of $LOOKUP_ATTEMPTS for $LOCAL_DOMAIN failed."
+    [ "$i" -lt "$LOOKUP_ATTEMPTS" ] && sleep 3
+done
 
 if [ -n "$LOCAL_IP" ]; then
     SELECTED_IP=$LOCAL_IP
@@ -131,28 +138,37 @@ fi
 # ==========================================
 # Update /etc/hosts
 # ==========================================
-if [ -w "/etc/hosts" ]; then
-    # Drop only lines where TARGET_HOST is an exact hostname field (ignoring trailing comments)
-    TMP_HOSTS="/tmp/retrosmb_hosts.$$"
-    awk -v host="$TARGET_HOST" '
-        {
-            for (i = 2; i <= NF; i++) {
-                if ($i ~ /^#/) break
-                if ($i == host) next
-            }
-            print
-        }' /etc/hosts > "$TMP_HOSTS" && cat "$TMP_HOSTS" > /etc/hosts
-    rm -f "$TMP_HOSTS"
-
-    echo "$SELECTED_IP $TARGET_HOST" >> /etc/hosts
-    if grep -qxF "$SELECTED_IP $TARGET_HOST" /etc/hosts; then
+# Build the complete new file first, so /etc/hosts is replaced in a single write.
+# Drop only lines where TARGET_HOST is an exact hostname field (ignoring trailing comments)
+TMP_HOSTS="/tmp/retrosmb_hosts.$$"
+if ! awk -v host="$TARGET_HOST" '
+    {
+        for (i = 2; i <= NF; i++) {
+            if ($i ~ /^#/) break
+            if ($i == host) next
+        }
+        print
+    }' /etc/hosts > "$TMP_HOSTS" || ! echo "$SELECTED_IP $TARGET_HOST" >> "$TMP_HOSTS"; then
+    log "Error: Could not prepare the new hosts file. /etc/hosts was not changed."
+elif cmp -s "$TMP_HOSTS" /etc/hosts; then
+    log "Success: /etc/hosts already has $SELECTED_IP $TARGET_HOST."
+else
+    # The root filesystem is normally read-only at boot
+    ROOT_WAS_RO=false
+    if [ ! -w /etc/hosts ]; then
+        mount / -o remount,rw && ROOT_WAS_RO=true
+    fi
+    if cat "$TMP_HOSTS" > /etc/hosts && cmp -s "$TMP_HOSTS" /etc/hosts; then
         log "Success: Hosts file verified and updated $TARGET_HOST correctly."
     else
-        log "Error: Failed to verify the new $TARGET_HOST entry in /etc/hosts."
+        log "Error: Failed to update $TARGET_HOST in /etc/hosts."
     fi
-else
-    log "Warning: /etc/hosts is not writable. Skipping hosts update."
+    if [ "$ROOT_WAS_RO" = true ]; then
+        sync
+        mount / -o remount,ro || log "Warning: Could not set the root filesystem back to read-only."
+    fi
 fi
+rm -f "$TMP_HOSTS"
 
 # ==========================================
 # Mount CIFS shares (optional)
